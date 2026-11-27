@@ -57,23 +57,18 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> with SingleTick
   Future<void> _loadSubscriptionData() async {
     setState(() => _isLoading = true);
     try {
-      // 1. Fetch live plans from backend
-      final plans = await _apiService.fetchSubscriptionPlans();
-      
-      // 2. Fetch current user subscription usage and quotas
-      final usage = await _apiService.fetchMySubscriptionUsage();
+      // Fetch backend plans, usage, boosts, and listings in parallel so the UI renders fast
+      final results = await Future.wait<dynamic>([
+        _apiService.fetchSubscriptionPlans(),
+        _apiService.fetchMySubscriptionUsage(),
+        _apiService.fetchMyBoosts(),
+        _apiService.fetchSavedListings(),
+      ]);
 
-      // 3. Fetch active boosts
-      final boosts = await _apiService.fetchMyBoosts();
-
-      // 4. Fetch user's listings to support in-app boosting
-      final listings = await _apiService.fetchSavedListings();
-
-      // 5. Check RevenueCat offerings
-      Offerings? offerings;
-      if (RevenueCatService.isConfigured) {
-        offerings = await RevenueCatService.getOfferings();
-      }
+      final plans = results[0] as List<SubscriptionPlanModel>;
+      final usage = results[1] as UserSubscriptionUsageModel;
+      final boosts = results[2] as List<ListingBoostModel>;
+      final listings = results[3] as List<ListingModel>;
 
       if (mounted) {
         setState(() {
@@ -81,13 +76,56 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> with SingleTick
           _userUsage = usage;
           _activeBoosts = boosts.isNotEmpty ? boosts : usage.activeBoosts;
           _myListings = listings;
-          _revenueCatOfferings = offerings;
           _isLoading = false;
         });
       }
     } catch (e) {
       if (mounted) setState(() => _isLoading = false);
     }
+
+    // Load RevenueCat / Play Store offerings in the background so store billing latency
+    // or errors never block displaying the subscription plans and prices.
+    if (RevenueCatService.isConfigured) {
+      try {
+        final offerings = await RevenueCatService.getOfferings();
+        if (mounted && offerings != null) {
+          setState(() {
+            _revenueCatOfferings = offerings;
+          });
+        }
+      } catch (e) {
+        debugPrint('[RevenueCat] Background offerings load error: $e');
+      }
+    }
+  }
+
+  Package? _findRevenueCatPackage(SubscriptionPlanModel plan) {
+    if (_revenueCatOfferings == null) return null;
+    final candidates = <Package>[];
+    if (_revenueCatOfferings!.current != null) {
+      candidates.addAll(_revenueCatOfferings!.current!.availablePackages);
+    }
+    for (var offering in _revenueCatOfferings!.all.values) {
+      candidates.addAll(offering.availablePackages);
+    }
+
+    final slug = plan.slug.toLowerCase().replaceAll('-', '_');
+    final desiredSuffix = _isAnnual ? '_annual' : '_monthly';
+    final exactPkgId = '$slug$desiredSuffix';
+
+    for (var pkg in candidates) {
+      if (pkg.identifier.toLowerCase() == exactPkgId) {
+        return pkg;
+      }
+    }
+    for (var pkg in candidates) {
+      final pkgId = pkg.identifier.toLowerCase();
+      final prodId = pkg.storeProduct.identifier.toLowerCase();
+      if (pkgId == '${slug}_monthly' || prodId.startsWith('propertyhub_$slug:') || prodId == 'propertyhub_$slug') {
+        return pkg;
+      }
+    }
+    return null;
   }
 
   List<SubscriptionPlanModel> get _filteredPlans {
@@ -249,40 +287,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> with SingleTick
 
   void _purchaseViaRevenueCat(SubscriptionPlanModel plan) async {
     final price = _isAnnual ? plan.priceNgn * 10 : plan.priceNgn;
-    final formattedPrice = formatMobilePlanPrice(price, _selectedCurrency).display;
-
-    Package? packageToBuy;
-    if (_revenueCatOfferings != null) {
-      final candidates = <Package>[];
-      if (_revenueCatOfferings!.current != null) {
-        candidates.addAll(_revenueCatOfferings!.current!.availablePackages);
-      }
-      for (var offering in _revenueCatOfferings!.all.values) {
-        candidates.addAll(offering.availablePackages);
-      }
-
-      final slug = plan.slug.toLowerCase().replaceAll('-', '_');
-      final desiredSuffix = _isAnnual ? '_annual' : '_monthly';
-      final exactPkgId = '$slug$desiredSuffix';
-
-      for (var pkg in candidates) {
-        final pkgId = pkg.identifier.toLowerCase();
-        if (pkgId == exactPkgId) {
-          packageToBuy = pkg;
-          break;
-        }
-      }
-      if (packageToBuy == null) {
-        for (var pkg in candidates) {
-          final pkgId = pkg.identifier.toLowerCase();
-          final prodId = pkg.storeProduct.identifier.toLowerCase();
-          if (pkgId == '${slug}_monthly' || prodId.startsWith('propertyhub_$slug:')) {
-            packageToBuy = pkg;
-            break;
-          }
-        }
-      }
-    }
+    final packageToBuy = _findRevenueCatPackage(plan);
+    final formattedPrice = packageToBuy?.storeProduct.priceString.isNotEmpty == true
+        ? packageToBuy!.storeProduct.priceString
+        : formatMobilePlanPrice(price, _selectedCurrency).display;
 
     // If RevenueCat is active with live keys and package found, execute native store purchase
     if (RevenueCatService.isConfigured && packageToBuy != null) {
@@ -775,7 +783,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> with SingleTick
                     final isCurrent = _userUsage?.planSlug == plan.slug;
                     final price = _isAnnual ? plan.priceNgn * 10 : plan.priceNgn;
                     final priceInfo = formatMobilePlanPrice(price, _selectedCurrency);
-                    final formattedPrice = priceInfo.display;
+                    final storePrice = plan.priceNgn > 0 ? _findRevenueCatPackage(plan)?.storeProduct.priceString : null;
+                    final hasStorePrice = storePrice != null && storePrice.isNotEmpty;
+                    final formattedPrice = (storePrice != null && storePrice.isNotEmpty) ? storePrice : priceInfo.display;
 
                     final isBestValue = plan.slug == 'growth' || plan.slug == 'business-500' || plan.slug == 'enterprise-2750';
 
@@ -840,7 +850,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> with SingleTick
                                 Text(' / ${_isAnnual ? 'year' : 'month'}', style: const TextStyle(color: Colors.grey, fontSize: 11)),
                             ],
                           ),
-                          if (!priceInfo.isNigeria && _selectedCurrency.code != 'USD' && plan.priceNgn > 0)
+                          if (!hasStorePrice && !priceInfo.isNigeria && _selectedCurrency.code != 'USD' && plan.priceNgn > 0)
                             Padding(
                               padding: const EdgeInsets.only(top: 2),
                               child: Text(

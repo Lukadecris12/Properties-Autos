@@ -1,7 +1,7 @@
 name: propertyhub_mobile
 description: "PropertyHub - Premium AI-Powered Property & Automobile Marketplace for Android & iOS"
 publish_to: "none"
-version: 1.0.1+6
+version: 1.0.2+7
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -12,7 +12,7 @@ dependencies:
   http: ^1.2.0
   intl: ^0.19.0
   url_launcher: ^6.3.0
-  purchases_flutter: ^8.1.1
+  purchases_flutter: ^9.0.0
   shared_preferences: ^2.3.2
   image_picker: ^1.1.2
 

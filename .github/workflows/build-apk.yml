@@ -26,9 +26,20 @@ jobs:
       - name: Set up Flutter SDK
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.3'
+          flutter-version: '3.38.6'
           channel: 'stable'
           cache: true
+
+      - name: Install Android NDK r28 (16 KB Page Size & Native Debug Symbols)
+        run: |
+          NDK_VERSION="28.2.13676358"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [ ! -d "$SDK_ROOT/ndk/$NDK_VERSION" ]; then
+            yes | sdkmanager --licenses > /dev/null || true
+            yes | sdkmanager --install "ndk;$NDK_VERSION"
+          fi
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "Installed Android NDK $NDK_VERSION at $SDK_ROOT/ndk/$NDK_VERSION"
 
       - name: Cache Gradle Dependencies
         uses: actions/cache@v4
@@ -36,11 +47,11 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-android-sdk36-${{ hashFiles('mobile/pubspec.yaml') }}
+          key: ${{ runner.os }}-gradle-android-sdk36-16kb-${{ hashFiles('mobile/pubspec.yaml') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-android-sdk36-
+            ${{ runner.os }}-gradle-android-sdk36-16kb-
 
-      - name: Generate Android Platform Wrapper, SDK 36 Config & Custom Icon
+      - name: Generate Android Platform Wrapper, SDK 36, 16 KB Page Size & Debug Symbols Config
         run: |
           cp -r mobile/lib /tmp/lib_backup
           cp -r mobile/assets /tmp/assets_backup
@@ -60,6 +71,25 @@ jobs:
           python3 - << 'EOF'
           import pathlib, re
 
+          NDK_VERSION = "28.2.13676358"
+          MIN_AGP = (8, 7, 0)
+          MIN_KOTLIN = (2, 1, 0)
+
+          def parse_ver(v: str):
+              parts = re.findall(r"\d+", v)
+              return tuple(int(p) for p in parts[:3]) + (0,) * max(0, 3 - len(parts))
+
+          def ensure_min_plugin_version(text: str, plugin_id: str, min_ver: tuple, target_ver: str):
+              pattern = rf'(id\s*\(?\s*"{re.escape(plugin_id)}"\s*\)?\s+version\s+")([^"]+)(")'
+              def repl(m):
+                  current = m.group(2)
+                  if parse_ver(current) < min_ver:
+                      print(f"Upgrading {plugin_id}: {current} -> {target_ver}")
+                      return f"{m.group(1)}{target_ver}{m.group(3)}"
+                  print(f"Keeping {plugin_id}: {current} (>= {target_ver})")
+                  return m.group(0)
+              return re.sub(pattern, repl, text)
+
           # 1. Configure AndroidManifest.xml permissions & cleartext HTTP support
           manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           manifest = manifest_path.read_text()
@@ -77,54 +107,114 @@ jobs:
               )
           manifest_path.write_text(manifest)
 
-          # 2. Upgrade Kotlin Gradle plugin to 2.1.0 in settings.gradle (required by Play Billing 8.0.0)
-          settings_path = pathlib.Path("android/settings.gradle")
-          if settings_path.exists():
-              settings = settings_path.read_text()
-              settings = re.sub(
-                  r'id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+"[^"]+"',
-                  'id "org.jetbrains.kotlin.android" version "2.1.0"',
-                  settings,
-              )
-              settings_path.write_text(settings)
+          # 2. Ensure AGP >= 8.7.0 (16 KB page size) and Kotlin >= 2.1.0 (Play Billing 8.0.0) in settings.gradle(.kts)
+          for settings_name in ("android/settings.gradle.kts", "android/settings.gradle"):
+              settings_path = pathlib.Path(settings_name)
+              if settings_path.exists():
+                  settings = settings_path.read_text()
+                  settings = ensure_min_plugin_version(settings, "com.android.application", MIN_AGP, "8.7.3")
+                  settings = ensure_min_plugin_version(settings, "org.jetbrains.kotlin.android", MIN_KOTLIN, "2.1.0")
+                  settings_path.write_text(settings)
+                  break
 
-          # 3. Force Play Billing Library 8.0.0 across all subprojects in root build.gradle
-          root_gradle_path = pathlib.Path("android/build.gradle")
-          if root_gradle_path.exists():
-              root_gradle = root_gradle_path.read_text()
-              billing_force_block = """
-          allprojects {
-              configurations.all {
-                  resolutionStrategy {
-                      force 'com.android.billingclient:billing:8.0.0'
-                      force 'com.android.billingclient:billing-ktx:8.0.0'
+          # 3. Play Billing Library 8.x is provided natively by purchases_flutter ^9.0.0
+          #    (do not force billingclient versions, which causes ABI mismatches with RevenueCat).
+
+          # 4. Configure compileSdk 36, targetSdk 36, minSdk 24, NDK r28, 16 KB packaging,
+          #    native debug symbols (SYMBOL_TABLE), and release signing
+          app_kts = pathlib.Path("android/app/build.gradle.kts")
+          app_groovy = pathlib.Path("android/app/build.gradle")
+
+          if app_kts.exists():
+              gradle = app_kts.read_text()
+              imports_header = "import java.io.FileInputStream\nimport java.util.Properties\n\n"
+              if "import java.util.Properties" not in gradle:
+                  gradle = imports_header + gradle
+
+              gradle = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.propertyhub.luxury.app"', gradle)
+              gradle = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", gradle)
+              gradle = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", gradle)
+              gradle = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 24", gradle)
+              if re.search(r"ndkVersion\s*=", gradle):
+                  gradle = re.sub(r"ndkVersion\s*=\s*[^\n]+", f'ndkVersion = "{NDK_VERSION}"', gradle)
+              else:
+                  gradle = gradle.replace("compileSdk = 36", f'compileSdk = 36\n    ndkVersion = "{NDK_VERSION}"', 1)
+
+              signing_loader = """val keystorePropertiesFile = rootProject.file("key.properties")
+          val keystoreProperties = Properties()
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+          }
+
+          android {"""
+              if "keystorePropertiesFile" not in gradle:
+                  gradle = gradle.replace("android {", signing_loader, 1)
+
+              release_signing_and_packaging = """    packaging {
+                  jniLibs {
+                      useLegacyPackaging = false
                   }
               }
-          }
-          """
-              if "com.android.billingclient:billing:8.0.0" not in root_gradle:
-                  root_gradle = root_gradle + "\n" + billing_force_block
-                  root_gradle_path.write_text(root_gradle)
 
-          # 3. Configure compileSdk 36, targetSdk 36, minSdk 24, Play Billing 8.0.0, and release signing
-          gradle_path = pathlib.Path("android/app/build.gradle")
-          gradle = gradle_path.read_text()
-          gradle = re.sub(r'applicationId\s*=?\s*"[^"]+"', 'applicationId = "com.propertyhub.luxury.app"', gradle)
-          gradle = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 36", gradle)
-          gradle = re.sub(r"targetSdk\s*=?\s*flutter\.targetSdkVersion", "targetSdk = 36", gradle)
-          gradle = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 24", gradle)
+              signingConfigs {
+                  create("release") {
+                      if (keystorePropertiesFile.exists()) {
+                          keyAlias = keystoreProperties.getProperty("keyAlias")
+                          keyPassword = keystoreProperties.getProperty("keyPassword")
+                          storeFile = file(keystoreProperties.getProperty("storeFile"))
+                          storePassword = keystoreProperties.getProperty("storePassword")
+                      }
+                  }
+              }
 
-          signing_block = """def keystorePropertiesFile = rootProject.file("key.properties")
+              buildTypes {"""
+              gradle = gradle.replace("    buildTypes {", release_signing_and_packaging, 1)
+
+              release_body_replacement = """signingConfig = if (keystorePropertiesFile.exists()) {
+                          signingConfigs.getByName("release")
+                      } else {
+                          signingConfigs.getByName("debug")
+                      }
+                      ndk {
+                          debugSymbolLevel = "SYMBOL_TABLE"
+                      }"""
+              gradle = re.sub(
+                  r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
+                  release_body_replacement,
+                  gradle,
+              )
+
+              app_kts.write_text(gradle)
+              print("Configured Kotlin DSL android/app/build.gradle.kts")
+
+          elif app_groovy.exists():
+              gradle = app_groovy.read_text()
+              gradle = re.sub(r'applicationId\s*=?\s*"[^"]+"', 'applicationId = "com.propertyhub.luxury.app"', gradle)
+              gradle = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 36", gradle)
+              gradle = re.sub(r"targetSdk\s*=?\s*flutter\.targetSdkVersion", "targetSdk = 36", gradle)
+              gradle = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 24", gradle)
+              if re.search(r"ndkVersion\s*=?", gradle):
+                  gradle = re.sub(r"ndkVersion\s*=?\s*[^\n]+", f'ndkVersion = "{NDK_VERSION}"', gradle)
+              else:
+                  gradle = gradle.replace("compileSdk = 36", f'compileSdk = 36\n    ndkVersion = "{NDK_VERSION}"', 1)
+
+              signing_block = """def keystorePropertiesFile = rootProject.file("key.properties")
           def keystoreProperties = new Properties()
           if (keystorePropertiesFile.exists()) {
               keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
           }
 
           android {"""
-          if "keystorePropertiesFile" not in gradle:
-              gradle = gradle.replace("android {", signing_block, 1)
+              if "keystorePropertiesFile" not in gradle:
+                  gradle = gradle.replace("android {", signing_block, 1)
 
-          release_signing_cfg = """    signingConfigs {
+              release_signing_cfg = """    packaging {
+                  jniLibs {
+                      useLegacyPackaging = false
+                  }
+              }
+
+              signingConfigs {
                   release {
                       if (keystorePropertiesFile.exists()) {
                           keyAlias keystoreProperties['keyAlias']
@@ -135,30 +225,18 @@ jobs:
                   }
               }
               buildTypes {"""
-          gradle = gradle.replace("    buildTypes {", release_signing_cfg, 1)
-          gradle = re.sub(
-              r"signingConfig\s*=?\s*signingConfigs\.debug",
-              "signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug",
-              gradle,
-          )
+              gradle = gradle.replace("    buildTypes {", release_signing_cfg, 1)
+              gradle = re.sub(
+                  r"signingConfig\s*=?\s*signingConfigs\.debug",
+                  """signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
+                      ndk {
+                          debugSymbolLevel = 'SYMBOL_TABLE'
+                      }""",
+                  gradle,
+              )
 
-          app_billing_block = """
-          configurations.all {
-              resolutionStrategy {
-                  force 'com.android.billingclient:billing:8.0.0'
-                  force 'com.android.billingclient:billing-ktx:8.0.0'
-              }
-          }
-
-          dependencies {
-              implementation 'com.android.billingclient:billing:8.0.0'
-              implementation 'com.android.billingclient:billing-ktx:8.0.0'
-          }
-          """
-          if "com.android.billingclient:billing:8.0.0" not in gradle:
-              gradle = gradle + "\n" + app_billing_block
-
-          gradle_path.write_text(gradle)
+              app_groovy.write_text(gradle)
+              print("Configured Groovy android/app/build.gradle")
           EOF
 
       - name: Configure Play Store Release Keystore (if secrets provided)
@@ -190,6 +268,57 @@ jobs:
           flutter build appbundle --release
           cp build/app/outputs/flutter-apk/app-release.apk ../PropertyHub.apk
           cp build/app/outputs/bundle/release/app-release.aab ../PropertyHub.aab
+
+      - name: Verify 16 KB ELF Page Alignment & Native Debug Symbols in AAB
+        run: |
+          python3 - << 'EOF'
+          import pathlib, re, subprocess, sys, tempfile, zipfile
+
+          aab_path = pathlib.Path("PropertyHub.aab")
+          if not aab_path.exists():
+              sys.exit("ERROR: PropertyHub.aab not found.")
+
+          with zipfile.ZipFile(aab_path, "r") as zf:
+              names = zf.namelist()
+
+              # 1. Verify native debug symbols are bundled in AAB
+              symbol_entries = [n for n in names if n.startswith("BUNDLE-METADATA/com.android.tools.build.debugsymbols/")]
+              if not symbol_entries:
+                  sys.exit("ERROR: Native debug symbols missing from PropertyHub.aab (expected BUNDLE-METADATA/com.android.tools.build.debugsymbols/).")
+              print(f"OK: Found {len(symbol_entries)} native debug symbol entries in AAB:")
+              for entry in symbol_entries[:10]:
+                  print(f"  - {entry}")
+
+              # 2. Verify 16 KB (0x4000) ELF LOAD segment alignment for all 64-bit .so libraries
+              so_entries = [n for n in names if n.endswith(".so") and ("/arm64-v8a/" in n or "/x86_64/" in n)]
+              if not so_entries:
+                  sys.exit("ERROR: No 64-bit native .so libraries found in PropertyHub.aab.")
+
+              unaligned = []
+              with tempfile.TemporaryDirectory() as tmpdir:
+                  for entry in so_entries:
+                      extracted = pathlib.Path(zf.extract(entry, tmpdir))
+                      out = subprocess.check_output(["readelf", "-lW", str(extracted)], text=True)
+                      load_lines = [line for line in out.splitlines() if re.match(r"^\s*LOAD\s+", line)]
+                      if not load_lines:
+                          unaligned.append((entry, "no LOAD segments found"))
+                          continue
+                      for line in load_lines:
+                          align_str = line.split()[-1]
+                          align_val = int(align_str, 16)
+                          if align_val < 0x4000:
+                              unaligned.append((entry, f"align={align_str} (< 0x4000)"))
+                              break
+                      else:
+                          print(f"OK (16 KB aligned): {entry}")
+
+              if unaligned:
+                  for lib, reason in unaligned:
+                      print(f"FAIL: {lib} -> {reason}")
+                  sys.exit("ERROR: One or more 64-bit native libraries are not 16 KB page-size aligned.")
+
+          print("SUCCESS: AAB passed both 16 KB page-size alignment and native debug symbols checks.")
+          EOF
 
       - name: Upload APK as Workflow Artifact
         uses: actions/upload-artifact@v4

@@ -49,12 +49,18 @@ class RevenueCatService {
       _isConfigured = true;
       debugPrint('[RevenueCat] SDK successfully initialized on ${Platform.operatingSystem}');
 
-      // Fetch initial customer info & listen for subscription renewals/changes
-      _latestCustomerInfo = await Purchases.getCustomerInfo();
+      // Listen for subscription renewals/changes
       Purchases.addCustomerInfoUpdateListener((customerInfo) {
         _latestCustomerInfo = customerInfo;
         debugPrint('[RevenueCat] CustomerInfo updated: active entitlements: ${customerInfo.entitlements.active.keys}');
       });
+
+      // Fetch initial customer info with a timeout so app startup never hangs
+      try {
+        _latestCustomerInfo = await Purchases.getCustomerInfo().timeout(const Duration(seconds: 6));
+      } catch (e) {
+        debugPrint('[RevenueCat] Initial getCustomerInfo skipped/timed out: $e');
+      }
     } catch (e) {
       debugPrint('[RevenueCat] Initialization error: $e');
       _isConfigured = false;
@@ -89,7 +95,7 @@ class RevenueCatService {
       return null;
     }
     try {
-      final offerings = await Purchases.getOfferings();
+      final offerings = await Purchases.getOfferings().timeout(const Duration(seconds: 8));
       return offerings;
     } catch (e) {
       debugPrint('[RevenueCat] Error fetching offerings: $e');
@@ -104,7 +110,7 @@ class RevenueCatService {
     }
     try {
       final purchaseResult = await Purchases.purchasePackage(package);
-      _latestCustomerInfo = purchaseResult;
+      _latestCustomerInfo = purchaseResult.customerInfo;
       return true;
     } catch (e) {
       debugPrint('[RevenueCat] Purchase failed or cancelled: $e');
