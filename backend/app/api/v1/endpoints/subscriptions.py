@@ -220,6 +220,13 @@ async def verify_subscription_payment(
         else:
             verified_amount = v_data.get("amount", verified_amount)
 
+    elif req.provider.upper() == "REVENUECAT":
+        if not req.reference or req.reference.upper().startswith("RC-TEST-"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Unverified or test in-app purchase reference is not allowed."
+            )
+
     success, msg, sub = await SubscriptionService.activate_subscription(
         db=db,
         user_id=current_user.id,

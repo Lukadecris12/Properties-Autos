@@ -13,6 +13,9 @@ class RevenueCatService {
   static CustomerInfo? _latestCustomerInfo;
   static CustomerInfo? get latestCustomerInfo => _latestCustomerInfo;
 
+  static String? _lastError;
+  static String? get lastError => _lastError;
+
   /// Initializes the RevenueCat SDK with the platform-specific API key.
   static Future<void> init({String? appUserId}) async {
     try {
@@ -63,6 +66,7 @@ class RevenueCatService {
       }
     } catch (e) {
       debugPrint('[RevenueCat] Initialization error: $e');
+      _lastError = 'SDK init failed: $e';
       _isConfigured = false;
     }
   }
@@ -91,13 +95,16 @@ class RevenueCatService {
   /// Retrieves the active offerings configured in the RevenueCat dashboard
   static Future<Offerings?> getOfferings() async {
     if (!_isConfigured) {
+      _lastError = 'Billing SDK is not initialized.';
       debugPrint('[RevenueCat] Cannot fetch offerings: SDK not configured with live API keys.');
       return null;
     }
     try {
       final offerings = await Purchases.getOfferings().timeout(const Duration(seconds: 8));
+      _lastError = null;
       return offerings;
     } catch (e) {
+      _lastError = '$e';
       debugPrint('[RevenueCat] Error fetching offerings: $e');
       return null;
     }

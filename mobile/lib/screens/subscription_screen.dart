@@ -286,14 +286,30 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> with SingleTick
   }
 
   void _purchaseViaRevenueCat(SubscriptionPlanModel plan) async {
-    final price = _isAnnual ? plan.priceNgn * 10 : plan.priceNgn;
-    final packageToBuy = _findRevenueCatPackage(plan);
-    final formattedPrice = packageToBuy?.storeProduct.priceString.isNotEmpty == true
-        ? packageToBuy!.storeProduct.priceString
-        : formatMobilePlanPrice(price, _selectedCurrency).display;
+    if (!RevenueCatService.isConfigured) {
+      _showBillingUnavailableDialog(
+        plan,
+        'Google Play / App Store billing is not initialized on this device.',
+      );
+      return;
+    }
 
-    // If RevenueCat is active with live keys and package found, execute native store purchase
-    if (RevenueCatService.isConfigured && packageToBuy != null) {
+    var packageToBuy = _findRevenueCatPackage(plan);
+
+    // If offerings haven't loaded yet, fetch them once before failing
+    if (packageToBuy == null) {
+      setState(() => _isLoading = true);
+      final refreshed = await RevenueCatService.getOfferings();
+      if (mounted) {
+        setState(() {
+          if (refreshed != null) _revenueCatOfferings = refreshed;
+          _isLoading = false;
+        });
+      }
+      packageToBuy = _findRevenueCatPackage(plan);
+    }
+
+    if (packageToBuy != null) {
       setState(() => _isLoading = true);
       try {
         final success = await RevenueCatService.purchasePackage(packageToBuy);
@@ -329,11 +345,19 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> with SingleTick
       return;
     }
 
-    // In-App Purchase presentation dialog
-    _showInAppPurchaseDialog(plan, formattedPrice, packageToBuy);
+    // Never activate paid plans without a real store transaction.
+    final loadedCount = _revenueCatOfferings?.all.values
+            .fold<int>(0, (sum, o) => sum + o.availablePackages.length) ??
+        0;
+    final detail = RevenueCatService.lastError != null
+        ? 'Store error: ${RevenueCatService.lastError}'
+        : (loadedCount == 0
+            ? 'Google Play returned 0 active subscription packages. Ensure this app was installed from Google Play and the subscription products are active in Play Console & RevenueCat.'
+            : 'No store package matched "propertyhub_${plan.slug.replaceAll('-', '_')}" ($loadedCount other store packages loaded).');
+    _showBillingUnavailableDialog(plan, detail);
   }
 
-  void _showInAppPurchaseDialog(SubscriptionPlanModel plan, String formattedPrice, Package? package) {
+  void _showBillingUnavailableDialog(SubscriptionPlanModel plan, String reason) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -344,127 +368,35 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> with SingleTick
         ),
         title: Row(
           children: [
-            const Icon(Icons.shopping_bag_outlined, color: Color(0xFF10B981), size: 22),
+            const Icon(Icons.error_outline, color: Color(0xFFF59E0B), size: 22),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'In-App Purchase (${plan.name})',
-                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                'Store Checkout Unavailable (${plan.name})',
+                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
               ),
             ),
           ],
         ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0B0F19),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF1F2937)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Store Billing Amount:', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                    Text(
-                      '$formattedPrice / ${_isAnnual ? 'year' : 'month'}',
-                      style: const TextStyle(color: Color(0xFF10B981), fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Quota specs
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: const Color(0xFF0B0F19), borderRadius: BorderRadius.circular(10)),
-                child: Column(
-                  children: [
-                    _buildQuotaRow('Listing Capacity:', '${plan.listingAllowance.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')} active'),
-                    const SizedBox(height: 4),
-                    _buildQuotaRow('Featured Slots:', '${plan.featuredAllowance} placements'),
-                    const SizedBox(height: 4),
-                    _buildQuotaRow('Promotional Boosts:', '${plan.boostAllowance} credits (72h each)'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // RevenueCat In-App Purchase description
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF064E3B).withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: const [
-                        Icon(Icons.verified_user_outlined, color: Color(0xFF34D399), size: 16),
-                        SizedBox(width: 6),
-                        Text('RevenueCat Mobile Billing', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Mobile subscriptions are billed directly through your Google Play Store or Apple App Store account.\n\nProduct Identifier: propertyhub_${plan.slug.replaceAll('-', '_')}',
-                      style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 11, height: 1.4),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        content: Text(
+          'Could not open Google Play / App Store checkout for this plan.\n\n$reason',
+          style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 12, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            child: const Text('Close', style: TextStyle(color: Colors.grey)),
           ),
-          ElevatedButton.icon(
+          ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF059669),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            onPressed: () async {
+            onPressed: () {
               Navigator.pop(ctx);
-              if (package != null && RevenueCatService.isConfigured) {
-                _purchaseViaRevenueCat(plan);
-              } else {
-                setState(() => _isLoading = true);
-                try {
-                  final ref = 'RC-TEST-${plan.slug}-${DateTime.now().millisecondsSinceEpoch}';
-                  await _apiService.verifySubscriptionPayment(ref, plan.slug, provider: 'REVENUECAT');
-                  await _loadSubscriptionData();
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('${plan.name} activated successfully via In-App Purchase!'),
-                        backgroundColor: const Color(0xFF059669),
-                      ),
-                    );
-                  }
-                } catch (err) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Activation error: $err'), backgroundColor: Colors.red),
-                    );
-                  }
-                } finally {
-                  if (mounted) setState(() => _isLoading = false);
-                }
-              }
+              _purchaseViaRevenueCat(plan);
             },
-            icon: const Icon(Icons.check_circle_outline, size: 16, color: Colors.white),
-            label: const Text('Confirm In-App Purchase', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+            child: const Text('Retry', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
