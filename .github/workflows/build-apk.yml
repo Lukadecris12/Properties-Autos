@@ -34,9 +34,14 @@ jobs:
         run: |
           NDK_VERSION="28.2.13676358"
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKMANAGER="$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1 || true)"
           if [ ! -d "$SDK_ROOT/ndk/$NDK_VERSION" ]; then
-            yes | sdkmanager --licenses > /dev/null || true
-            yes | sdkmanager --install "ndk;$NDK_VERSION"
+            if [ -z "$SDKMANAGER" ]; then
+              echo "ERROR: sdkmanager not found under $SDK_ROOT/cmdline-tools"
+              exit 1
+            fi
+            yes 2>/dev/null | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+            yes 2>/dev/null | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;$NDK_VERSION"
           fi
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           echo "Installed Android NDK $NDK_VERSION at $SDK_ROOT/ndk/$NDK_VERSION"
