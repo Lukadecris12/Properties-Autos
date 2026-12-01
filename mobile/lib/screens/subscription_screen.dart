@@ -332,11 +332,21 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> with SingleTick
             ),
           );
           await _loadSubscriptionData();
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Purchase cancelled.'),
+              backgroundColor: Color(0xFF374151),
+            ),
+          );
         }
       } catch (e) {
         if (mounted) {
+          final friendlyMsg = e.toString().contains('PlatformException')
+              ? 'Unable to complete purchase. Please verify your payment method and try again.'
+              : 'In-App Purchase error: $e';
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('In-App Purchase error: $e'), backgroundColor: Colors.red),
+            SnackBar(content: Text(friendlyMsg), backgroundColor: Colors.red),
           );
         }
       } finally {

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import '../core/constants.dart';
 
@@ -119,8 +120,16 @@ class RevenueCatService {
       final purchaseResult = await Purchases.purchasePackage(package);
       _latestCustomerInfo = purchaseResult.customerInfo;
       return true;
+    } on PlatformException catch (e) {
+      final errorCode = PurchasesErrorHelper.getErrorCode(e);
+      if (errorCode == PurchasesErrorCode.purchaseCancelledError) {
+        debugPrint('[RevenueCat] Purchase cancelled by user.');
+        return false;
+      }
+      debugPrint('[RevenueCat] Purchase failed: $e');
+      rethrow;
     } catch (e) {
-      debugPrint('[RevenueCat] Purchase failed or cancelled: $e');
+      debugPrint('[RevenueCat] Purchase failed: $e');
       rethrow;
     }
   }
