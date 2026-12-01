@@ -98,26 +98,17 @@ export default function NewRequirementPage() {
     }
 
     try {
-      // In development, ensure authenticated with seeker user if no token present
-      let token = typeof window !== 'undefined' ? localStorage.getItem('propertyhub_token') : null;
-      let headers: Record<string, string> = { 'Content-Type': 'application/json' };
-
+      const token = typeof window !== 'undefined' ? localStorage.getItem('propertyhub_token') : null;
       if (!token) {
-        const authRes = await fetch('/api/v1/auth/login', {
-          method: 'POST',
-          body: new URLSearchParams({
-            username: 'seeker@gmail.com',
-            password: 'SeekerPass123!'
-          })
-        });
-        const authData = await authRes.json();
-        if (authData.access_token) {
-          headers['Authorization'] = `Bearer ${authData.access_token}`;
-          localStorage.setItem('propertyhub_token', authData.access_token);
-        }
-      } else {
-        headers['Authorization'] = `Bearer ${token}`;
+        setError('Please sign in to post a requirement.');
+        setLoading(false);
+        return;
       }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      };
 
       const res = await fetch('/api/v1/requirements/', {
         method: 'POST',

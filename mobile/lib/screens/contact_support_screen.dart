@@ -51,7 +51,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
       final user = ApiService.currentUser;
       final body = json.encode({
         'full_name': ApiService.isLoggedIn ? (user?['name'] ?? 'Signed In User') : _nameController.text.trim(),
-        'email': ApiService.isLoggedIn ? (user?['email'] ?? 'investor@properties-autos.ng') : _emailController.text.trim(),
+        'email': ApiService.isLoggedIn ? (user?['email'] ?? _emailController.text.trim()) : _emailController.text.trim(),
         'phone_number': ApiService.isLoggedIn ? (user?['phone']) : (_phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : null),
         'category': _category,
         'subject': _subjectController.text.trim(),

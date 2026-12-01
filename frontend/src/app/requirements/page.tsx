@@ -40,20 +40,10 @@ export default function RequirementsDashboardPage() {
   const fetchMatches = async () => {
     setLoading(true);
     try {
-      // In development, ensure seeker token is used if none present
-      let token = typeof window !== 'undefined' ? localStorage.getItem('propertyhub_token') : null;
+      const token = typeof window !== 'undefined' ? localStorage.getItem('propertyhub_token') : null;
       if (!token) {
-        const authRes = await fetch('/api/v1/auth/login', {
-          method: 'POST',
-          body: new URLSearchParams({
-            username: 'seeker@gmail.com',
-            password: 'SeekerPass123!'
-          })
-        });
-        const authData = await authRes.json();
-        if (authData.access_token) {
-          localStorage.setItem('propertyhub_token', authData.access_token);
-        }
+        setLoading(false);
+        return;
       }
 
       const res = await api.getMyMatches();
