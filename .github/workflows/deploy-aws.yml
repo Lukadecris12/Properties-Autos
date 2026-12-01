@@ -159,6 +159,7 @@ jobs:
               printf 'FLUTTERWAVE_ENCRYPTION_KEY=%s\n' \"$FLUTTERWAVE_ENCRYPTION_KEY\" >> .env
             fi
             docker compose up -d --build --force-recreate --renew-anon-volumes
+            docker compose exec -T backend python cleanup_mock_data.py
             docker image prune -f
             if [ ! -f /etc/letsencrypt/live/propertiesandautos.online/fullchain.pem ]; then
               sudo sed -i 's/server_name _;/server_name propertiesandautos.online www.propertiesandautos.online;/g' /etc/nginx/sites-enabled/* || true
