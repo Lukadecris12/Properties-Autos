@@ -180,6 +180,12 @@ jobs:
                       } else {
                           signingConfigs.getByName("debug")
                       }
+                      isMinifyEnabled = true
+                      isShrinkResources = true
+                      proguardFiles(
+                          getDefaultProguardFile("proguard-android-optimize.txt"),
+                          "proguard-rules.pro"
+                      )
                       ndk {
                           debugSymbolLevel = "SYMBOL_TABLE"
                       }"""
@@ -234,6 +240,9 @@ jobs:
               gradle = re.sub(
                   r"signingConfig\s*=?\s*signingConfigs\.debug",
                   """signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
+                      minifyEnabled true
+                      shrinkResources true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                       ndk {
                           debugSymbolLevel = 'SYMBOL_TABLE'
                       }""",
@@ -242,6 +251,28 @@ jobs:
 
               app_groovy.write_text(gradle)
               print("Configured Groovy android/app/build.gradle")
+
+          # Enable R8 full mode and write safe ProGuard keep rules for Flutter + Play Billing
+          gradle_props = pathlib.Path("android/gradle.properties")
+          if gradle_props.exists():
+              props_text = gradle_props.read_text()
+              if "android.enableR8.fullMode" not in props_text:
+                  gradle_props.write_text(props_text.rstrip() + "\nandroid.enableR8.fullMode=true\n")
+
+          proguard_path = pathlib.Path("android/app/proguard-rules.pro")
+          proguard_rules = """# Flutter & Play Billing / RevenueCat R8 keep rules
+-keep class io.flutter.app.** { *; }
+-keep class io.flutter.plugin.** { *; }
+-keep class io.flutter.util.** { *; }
+-keep class io.flutter.view.** { *; }
+-keep class io.flutter.** { *; }
+-keep class io.flutter.plugins.** { *; }
+-keep class com.revenuecat.** { *; }
+-keep class com.android.billingclient.** { *; }
+-dontwarn com.google.errorprone.annotations.**
+"""
+          proguard_path.write_text(proguard_rules)
+          print("Configured R8 fullMode & proguard-rules.pro")
           EOF
 
       - name: Configure Play Store Release Keystore (if secrets provided)
