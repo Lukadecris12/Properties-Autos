@@ -260,17 +260,18 @@ jobs:
                   gradle_props.write_text(props_text.rstrip() + "\nandroid.enableR8.fullMode=true\n")
 
           proguard_path = pathlib.Path("android/app/proguard-rules.pro")
-          proguard_rules = """# Flutter & Play Billing / RevenueCat R8 keep rules
--keep class io.flutter.app.** { *; }
--keep class io.flutter.plugin.** { *; }
--keep class io.flutter.util.** { *; }
--keep class io.flutter.view.** { *; }
--keep class io.flutter.** { *; }
--keep class io.flutter.plugins.** { *; }
--keep class com.revenuecat.** { *; }
--keep class com.android.billingclient.** { *; }
--dontwarn com.google.errorprone.annotations.**
-"""
+          proguard_rules = "\n".join([
+              "# Flutter & Play Billing / RevenueCat R8 keep rules",
+              "-keep class io.flutter.app.** { *; }",
+              "-keep class io.flutter.plugin.** { *; }",
+              "-keep class io.flutter.util.** { *; }",
+              "-keep class io.flutter.view.** { *; }",
+              "-keep class io.flutter.** { *; }",
+              "-keep class io.flutter.plugins.** { *; }",
+              "-keep class com.revenuecat.** { *; }",
+              "-keep class com.android.billingclient.** { *; }",
+              "-dontwarn com.google.errorprone.annotations.**",
+          ]) + "\n"
           proguard_path.write_text(proguard_rules)
           print("Configured R8 fullMode & proguard-rules.pro")
           EOF
