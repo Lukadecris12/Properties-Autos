@@ -101,7 +101,7 @@ export default function NewRequirementPage() {
       const token = typeof window !== 'undefined' ? localStorage.getItem('propertyhub_token') : null;
       if (!token) {
         setError('Please sign in to post a requirement.');
-        setLoading(false);
+        setSubmitting(false);
         return;
       }
 
