@@ -154,7 +154,6 @@ def apply_android_branding(android_dir: str) -> None:
             '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n'
             '    <uses-permission android:name="android.permission.CAMERA"/>\n'
             '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n'
-            '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n'
             '    <application android:usesCleartextTraffic="true"'
         )
         if "android.permission.INTERNET" not in txt:
