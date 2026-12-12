@@ -70,9 +70,9 @@ class _PostListingScreenState extends State<PostListingScreen> {
   void _addPhoto() {
     final url = _imageUrlController.text.trim();
     if (url.isEmpty) return;
-    if (_photos.length >= 5) {
+    if (_photos.length >= 19) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Maximum 5 photos allowed per listing.')),
+        const SnackBar(content: Text('Maximum 19 photos allowed per listing.')),
       );
       return;
     }
@@ -460,24 +460,24 @@ class _PostListingScreenState extends State<PostListingScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Photos & Media Showcase (Up to 5 pictures)
+            // Photos & Media Showcase (Up to 19 pictures)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'Photos & Showcase (Max 5)',
+                  'Photos & Showcase (Max 19)',
                   style: TextStyle(color: Color(0xFF10B981), fontSize: 13, fontWeight: FontWeight.bold),
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: _photos.length >= 5 ? const Color(0xFF78350F) : const Color(0xFF064E3B),
+                    color: _photos.length >= 19 ? const Color(0xFF78350F) : const Color(0xFF064E3B),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    '${_photos.length} / 5 Added',
+                    '${_photos.length} / 19 Added',
                     style: TextStyle(
-                      color: _photos.length >= 5 ? Colors.amber : Colors.white,
+                      color: _photos.length >= 19 ? Colors.amber : Colors.white,
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                     ),
@@ -492,10 +492,10 @@ class _PostListingScreenState extends State<PostListingScreen> {
                 Expanded(
                   child: TextField(
                     controller: _imageUrlController,
-                    enabled: _photos.length < 5,
+                    enabled: _photos.length < 19,
                     style: const TextStyle(color: Colors.white, fontSize: 13),
                     decoration: InputDecoration(
-                      labelText: _photos.length >= 5 ? 'Maximum 5 photos reached' : 'Photo Link / URL',
+                      labelText: _photos.length >= 19 ? 'Maximum 19 photos reached' : 'Photo Link / URL',
                       labelStyle: const TextStyle(color: Colors.grey, fontSize: 12),
                       hintText: 'https://images.unsplash.com/...',
                       hintStyle: const TextStyle(color: Colors.grey, fontSize: 12),
@@ -512,7 +512,7 @@ class _PostListingScreenState extends State<PostListingScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                   ),
-                  onPressed: _photos.length < 5 ? _addPhoto : null,
+                  onPressed: _photos.length < 19 ? _addPhoto : null,
                   icon: const Icon(Icons.add_photo_alternate, size: 18, color: Colors.white),
                   label: const Text('Add', style: TextStyle(color: Colors.white, fontSize: 12)),
                 ),

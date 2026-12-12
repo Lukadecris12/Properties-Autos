@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../widgets/auto_hide_app_bar_scaffold.dart';
 import '../core/constants.dart';
 import '../models/listing_model.dart';
@@ -69,8 +70,12 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
     final titleCtrl = TextEditingController(text: listing.title);
     final priceCtrl = TextEditingController(text: listing.price.toStringAsFixed(0));
     final descCtrl = TextEditingController(text: listing.description);
+    final photoUrlCtrl = TextEditingController();
+    final List<String> photos = List<String>.from(listing.imageUrls);
     String status = listing.status.isNotEmpty ? listing.status : 'PUBLISHED';
     bool saving = false;
+    bool uploadingPhoto = false;
+    const int maxImages = 19;
 
     await showDialog<void>(
       context: context,
@@ -131,6 +136,119 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                     labelStyle: TextStyle(color: Colors.grey, fontSize: 12),
                   ),
                 ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Photos (${photos.length} / $maxImages)',
+                      style: const TextStyle(color: Color(0xFF10B981), fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    TextButton.icon(
+                      onPressed: (uploadingPhoto || photos.length >= maxImages)
+                          ? null
+                          : () async {
+                              final picker = ImagePicker();
+                              final pickedFiles = await picker.pickMultiImage();
+                              if (pickedFiles.isEmpty) return;
+                              final remaining = maxImages - photos.length;
+                              final toUpload = pickedFiles.take(remaining).toList();
+                              setModalState(() => uploadingPhoto = true);
+                              try {
+                                for (final file in toUpload) {
+                                  final url = await _apiService.uploadMediaFile(file.path);
+                                  setModalState(() => photos.add(url));
+                                }
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(backgroundColor: Colors.redAccent, content: Text('Upload failed: $e')),
+                                  );
+                                }
+                              } finally {
+                                setModalState(() => uploadingPhoto = false);
+                              }
+                            },
+                      icon: uploadingPhoto
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.add_a_photo, size: 16, color: Color(0xFF10B981)),
+                      label: Text(
+                        uploadingPhoto ? 'Uploading...' : 'Upload',
+                        style: const TextStyle(color: Color(0xFF10B981), fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: photoUrlCtrl,
+                        enabled: photos.length < maxImages,
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        decoration: const InputDecoration(
+                          labelText: 'Or paste image URL',
+                          labelStyle: TextStyle(color: Colors.grey, fontSize: 11),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle, color: Color(0xFF10B981)),
+                      onPressed: photos.length >= maxImages
+                          ? null
+                          : () {
+                              final u = photoUrlCtrl.text.trim();
+                              if (u.isEmpty) return;
+                              setModalState(() {
+                                photos.add(u);
+                                photoUrlCtrl.clear();
+                              });
+                            },
+                    ),
+                  ],
+                ),
+                if (photos.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 64,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: photos.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 6),
+                      itemBuilder: (_, idx) => Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.network(
+                              ApiConstants.resolveImageUrl(photos[idx], category: listing.assetCategory),
+                              width: 64,
+                              height: 64,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                width: 64,
+                                height: 64,
+                                color: const Color(0xFF111827),
+                                child: const Icon(Icons.broken_image, color: Colors.grey, size: 18),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: 2,
+                            right: 2,
+                            child: GestureDetector(
+                              onTap: () => setModalState(() => photos.removeAt(idx)),
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: const BoxDecoration(color: Colors.black87, shape: BoxShape.circle),
+                                child: const Icon(Icons.close, color: Colors.redAccent, size: 12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -153,6 +271,15 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                           'price': parsedPrice,
                           'description': descCtrl.text.trim(),
                           'status': status,
+                          'images': photos
+                              .asMap()
+                              .entries
+                              .map((e) => {
+                                    'url': e.value,
+                                    'caption': 'Property Photo',
+                                    'is_cover': e.key == 0,
+                                  })
+                              .toList(),
                         });
                         if (ctx.mounted) Navigator.pop(ctx);
                         _load();

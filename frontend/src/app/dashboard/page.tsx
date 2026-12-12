@@ -27,7 +27,11 @@ import {
   Rocket,
   Zap,
   Pencil,
-  X
+  X,
+  Image as ImageIcon,
+  Star,
+  Plus,
+  Loader2
 } from 'lucide-react';
 
 import { Navbar } from '@/components/Navbar';
@@ -37,7 +41,7 @@ import { Listing, Booking, AIMatch, User } from '@/lib/types';
 import { api } from '@/lib/api';
 import { detectCurrencyFromCountry, formatSubscriptionPrice } from '@/lib/currency';
 import { COUNTRIES } from '@/lib/geoData';
-import { getCoverImageUrl, getFallbackImage } from '@/lib/media';
+import { getCoverImageUrl, getFallbackImage, resolveImageUrl } from '@/lib/media';
 
 function DashboardPageContent() {
   const searchParams = useSearchParams();
@@ -69,12 +73,17 @@ function DashboardPageContent() {
   const [actionFeedback, setActionFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Edit listing modal state
+  const MAX_LISTING_IMAGES = 19;
   const [editingListing, setEditingListing] = useState<Listing | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editStatus, setEditStatus] = useState('PUBLISHED');
   const [editNeighbourhood, setEditNeighbourhood] = useState('');
+  const [editImages, setEditImages] = useState<Array<{ url: string; caption?: string; is_cover?: boolean }>>([]);
+  const [editImageUrl, setEditImageUrl] = useState('');
+  const [editUploadingImages, setEditUploadingImages] = useState(false);
+  const [editMediaError, setEditMediaError] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
 
   // Edit profile modal state
@@ -204,6 +213,85 @@ function DashboardPageContent() {
     setEditDescription(listing.description || '');
     setEditStatus(listing.status || 'PUBLISHED');
     setEditNeighbourhood(listing.neighbourhood || '');
+    setEditImages(Array.isArray(listing.images) ? listing.images.map((img) => ({ ...img })) : []);
+    setEditImageUrl('');
+    setEditMediaError(null);
+  };
+
+  const handleEditListingDeviceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setEditMediaError(null);
+    const remainingSlots = MAX_LISTING_IMAGES - editImages.length;
+    if (remainingSlots <= 0) {
+      setEditMediaError(`Maximum ${MAX_LISTING_IMAGES} pictures allowed per listing.`);
+      e.target.value = '';
+      return;
+    }
+    const filesArray = Array.from(files);
+    if (filesArray.length > remainingSlots) {
+      setEditMediaError(`Only ${remainingSlots} more picture(s) allowed. Uploading the first ${remainingSlots}.`);
+    }
+    const selectedFiles = filesArray.slice(0, remainingSlots);
+    const oversize = selectedFiles.find((f) => f.size > 10 * 1024 * 1024);
+    if (oversize) {
+      setEditMediaError(`File "${oversize.name}" exceeds the 10MB limit.`);
+      e.target.value = '';
+      return;
+    }
+    setEditUploadingImages(true);
+    try {
+      const res = await api.uploadMedia(selectedFiles);
+      if (res.images && res.images.length > 0) {
+        const newImages = res.images.map((item, idx) => ({
+          url: item.url,
+          caption: item.original_name.split('.')[0] || 'Property Photo',
+          is_cover: editImages.length === 0 && idx === 0,
+        }));
+        setEditImages((prev) => [...prev, ...newImages]);
+      }
+    } catch (err: any) {
+      setEditMediaError(err.message || 'Failed to upload pictures.');
+    } finally {
+      setEditUploadingImages(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleEditListingAddUrl = () => {
+    setEditMediaError(null);
+    if (editImages.length >= MAX_LISTING_IMAGES) {
+      setEditMediaError(`Maximum ${MAX_LISTING_IMAGES} pictures allowed per listing.`);
+      return;
+    }
+    const trimmed = editImageUrl.trim();
+    if (!trimmed) return;
+    try {
+      new URL(trimmed);
+    } catch {
+      setEditMediaError('Please enter a valid URL starting with http:// or https://');
+      return;
+    }
+    setEditImages((prev) => [
+      ...prev,
+      { url: trimmed, caption: 'Property Photo', is_cover: prev.length === 0 },
+    ]);
+    setEditImageUrl('');
+  };
+
+  const handleEditListingRemoveImage = (index: number) => {
+    setEditMediaError(null);
+    setEditImages((prev) => {
+      const updated = prev.filter((_, i) => i !== index);
+      if (prev[index]?.is_cover && updated.length > 0) {
+        updated[0] = { ...updated[0], is_cover: true };
+      }
+      return updated;
+    });
+  };
+
+  const handleEditListingSetCover = (index: number) => {
+    setEditImages((prev) => prev.map((img, i) => ({ ...img, is_cover: i === index })));
   };
 
   const handleSaveListingEdit = async (e: React.FormEvent) => {
@@ -218,6 +306,7 @@ function DashboardPageContent() {
         description: editDescription.trim(),
         status: editStatus,
         neighbourhood: editNeighbourhood.trim() || undefined,
+        images: editImages,
       });
       setEditingListing(null);
       setActionFeedback({ type: 'success', text: 'Listing updated successfully!' });
@@ -1164,8 +1253,8 @@ function DashboardPageContent() {
       </main>
 
       {editingListing && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-[#111827] border border-gray-800 p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-3xl bg-[#111827] border border-gray-800 p-6 space-y-4 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-white">Edit Listing</h3>
               <button
@@ -1233,6 +1322,102 @@ function DashboardPageContent() {
                   onChange={(e) => setEditDescription(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-gray-950 border border-gray-800 text-white text-xs"
                 />
+              </div>
+
+              {/* Property / Auto Photos (up to 19 total) */}
+              <div className="space-y-3 pt-2 border-t border-gray-800">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold text-brand-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    Photos ({editImages.length} / {MAX_LISTING_IMAGES})
+                  </label>
+                  <label className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
+                    editImages.length >= MAX_LISTING_IMAGES || editUploadingImages
+                      ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
+                      : 'bg-brand-600/20 border border-brand-500/40 text-brand-300 hover:bg-brand-600/30'
+                  }`}>
+                    {editUploadingImages ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{editUploadingImages ? 'Uploading...' : 'Upload Photos'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={editImages.length >= MAX_LISTING_IMAGES || editUploadingImages}
+                      onChange={handleEditListingDeviceUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {editMediaError && (
+                  <div className="p-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-300 text-[11px]">
+                    {editMediaError}
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={editImageUrl}
+                    onChange={(e) => setEditImageUrl(e.target.value)}
+                    disabled={editImages.length >= MAX_LISTING_IMAGES}
+                    placeholder="Or paste image URL (https://...)"
+                    className="flex-1 px-3 py-2 rounded-xl bg-gray-950 border border-gray-800 text-white text-xs disabled:opacity-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleEditListingAddUrl}
+                    disabled={editImages.length >= MAX_LISTING_IMAGES || !editImageUrl.trim()}
+                    className="px-3 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </div>
+
+                {editImages.length > 0 && (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-1">
+                    {editImages.map((img, idx) => (
+                      <div
+                        key={idx}
+                        className={`relative aspect-[16/11] rounded-xl overflow-hidden border group ${
+                          img.is_cover ? 'border-brand-500 ring-1 ring-brand-500/60' : 'border-gray-800 bg-gray-950'
+                        }`}
+                      >
+                        <img
+                          src={resolveImageUrl(img.url)}
+                          alt={img.caption || `Photo ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        {img.is_cover ? (
+                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[9px] bg-brand-600 text-white font-bold flex items-center gap-0.5">
+                            <Star className="w-2.5 h-2.5 fill-current" /> Cover
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleEditListingSetCover(idx)}
+                            className="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[9px] bg-black/75 hover:bg-brand-600 text-gray-200 opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            Set Cover
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleEditListingRemoveImage(idx)}
+                          title="Remove photo"
+                          className="absolute top-1 right-1 p-1 rounded-md bg-black/75 hover:bg-red-600 text-red-400 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button

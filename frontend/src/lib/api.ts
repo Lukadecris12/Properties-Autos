@@ -352,6 +352,18 @@ class ApiClient {
     return res.json();
   }
 
+  async deleteAccount() {
+    const res = await fetch(`${API_BASE_URL}/auth/delete-account`, {
+      method: 'DELETE',
+      headers: this.getAuthHeaders(),
+    });
+    if (!res.ok) {
+      const msg = await this.parseErrorResponse(res, 'Failed to delete account.');
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+
   // --- Property Investments ---
   async getInvestments(category?: string, search?: string) {
     const params = new URLSearchParams();

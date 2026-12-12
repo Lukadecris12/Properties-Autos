@@ -32,7 +32,10 @@ import {
   RefreshCw,
   Award,
   Layers,
-  ArrowRight
+  ArrowRight,
+  Trash2,
+  AlertTriangle,
+  X
 } from 'lucide-react';
 
 import { Navbar } from '@/components/Navbar';
@@ -40,6 +43,7 @@ import { Footer } from '@/components/Footer';
 import { AIAssistantModal } from '@/components/AIAssistantModal';
 import { ChangePasswordCard } from '@/components/ChangePasswordCard';
 import { api } from '@/lib/api';
+import { COUNTRIES } from '@/lib/geoData';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -55,9 +59,17 @@ export default function ProfilePage() {
   const [editFirstName, setEditFirstName] = useState('');
   const [editLastName, setEditLastName] = useState('');
   const [editPhone, setEditPhone] = useState('');
+  const [editCountry, setEditCountry] = useState('Nigeria');
+  const [editState, setEditState] = useState('Lagos');
   const [editCity, setEditCity] = useState('');
-  const [editState, setEditState] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // Delete Account State
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     loadUserData();
@@ -78,8 +90,12 @@ export default function ProfilePage() {
           setEditFirstName(res.data.first_name || '');
           setEditLastName(res.data.last_name || '');
           setEditPhone(res.data.phone_number || '');
-          setEditCity(res.data.city || 'Lagos');
-          setEditState(res.data.state || 'Lagos');
+          const countryName = res.data.country || 'Nigeria';
+          const matchedCountry = COUNTRIES.find((c) => c.name.toLowerCase() === countryName.toLowerCase()) || COUNTRIES[0];
+          setEditCountry(matchedCountry.name);
+          const userState = res.data.state || '';
+          setEditState(matchedCountry.states.includes(userState) ? userState : (matchedCountry.states[0] || userState));
+          setEditCity(res.data.city || '');
           if (res.data.active_mode) {
             setActiveMode(res.data.active_mode.toUpperCase());
           }
@@ -106,22 +122,51 @@ export default function ProfilePage() {
     setTimeout(() => setSavedCurrencyNotice(null), 3000);
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (currentUser) {
-      const updated = {
-        ...currentUser,
-        first_name: editFirstName,
-        last_name: editLastName,
-        phone_number: editPhone,
-        city: editCity,
+    if (!currentUser) return;
+    setSavingProfile(true);
+    setSaveError(null);
+    setSaveSuccess(false);
+    try {
+      const res = await api.updateProfile({
+        phone_number: editPhone.trim() || undefined,
+        country: editCountry,
         state: editState,
+        city: editCity.trim() || undefined,
+      });
+      const updated = res?.data || {
+        ...currentUser,
+        phone_number: editPhone.trim(),
+        country: editCountry,
+        state: editState,
+        city: editCity.trim(),
       };
       setCurrentUser(updated);
       localStorage.setItem('propertyhub_user', JSON.stringify(updated));
       setIsEditing(false);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
+    } catch (err: any) {
+      setSaveError(err?.message || 'Failed to update profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    setDeleteError(null);
+    try {
+      await api.deleteAccount();
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('propertyhub_token');
+        localStorage.removeItem('propertyhub_user');
+      }
+      router.push('/auth/login');
+    } catch (err: any) {
+      setDeleteError(err?.message || 'Failed to delete account. Please try again.');
+      setDeletingAccount(false);
     }
   };
 
@@ -234,7 +279,11 @@ export default function ProfilePage() {
                   <span className="text-gray-500 flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-gray-400" /> Location
                   </span>
-                  <span className="font-semibold text-white">{currentUser?.city || 'Lagos'}, {currentUser?.state || 'Nigeria'}</span>
+                  <span className="font-semibold text-white">
+                    {[currentUser?.city, currentUser?.state, currentUser?.country || 'Nigeria']
+                      .filter(Boolean)
+                      .join(', ')}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-gray-500 flex items-center gap-1.5">
@@ -335,23 +384,29 @@ export default function ProfilePage() {
                   <span className="text-[11px] text-gray-400">Changes reflect immediately</span>
                 </div>
 
+                {saveError && (
+                  <div className="p-3 rounded-xl bg-red-950/70 border border-red-500/40 text-red-300 text-xs">
+                    {saveError}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">First Name</label>
+                    <label className="block text-xs font-semibold text-gray-300 mb-1">First Name (Locked)</label>
                     <input
                       type="text"
+                      disabled
                       value={editFirstName}
-                      onChange={(e) => setEditFirstName(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-xl bg-gray-950 border border-gray-800 text-white text-xs focus:outline-none focus:border-brand-500"
+                      className="w-full px-3.5 py-2 rounded-xl bg-gray-900/60 border border-gray-800 text-gray-400 text-xs cursor-not-allowed"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Last Name</label>
+                    <label className="block text-xs font-semibold text-gray-300 mb-1">Last Name (Locked)</label>
                     <input
                       type="text"
+                      disabled
                       value={editLastName}
-                      onChange={(e) => setEditLastName(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-xl bg-gray-950 border border-gray-800 text-white text-xs focus:outline-none focus:border-brand-500"
+                      className="w-full px-3.5 py-2 rounded-xl bg-gray-900/60 border border-gray-800 text-gray-400 text-xs cursor-not-allowed"
                     />
                   </div>
                   <div>
@@ -364,11 +419,49 @@ export default function ProfilePage() {
                     />
                   </div>
                   <div>
+                    <label className="block text-xs font-semibold text-gray-300 mb-1">Country</label>
+                    <select
+                      value={editCountry}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setEditCountry(next);
+                        const found = COUNTRIES.find((c) => c.name === next);
+                        if (found && found.states.length > 0) {
+                          setEditState(found.states[0]);
+                        } else {
+                          setEditState('');
+                        }
+                      }}
+                      className="w-full px-3.5 py-2 rounded-xl bg-gray-950 border border-gray-800 text-white text-xs focus:outline-none focus:border-brand-500"
+                    >
+                      {COUNTRIES.map((c) => (
+                        <option key={c.code} value={c.name}>
+                          {c.flag} {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-300 mb-1">State / Region / Province</label>
+                    <select
+                      value={editState}
+                      onChange={(e) => setEditState(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl bg-gray-950 border border-gray-800 text-white text-xs focus:outline-none focus:border-brand-500"
+                    >
+                      {(COUNTRIES.find((c) => c.name === editCountry)?.states || [editState].filter(Boolean)).map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
                     <label className="block text-xs font-semibold text-gray-300 mb-1">City / Town</label>
                     <input
                       type="text"
                       value={editCity}
                       onChange={(e) => setEditCity(e.target.value)}
+                      placeholder="Enter your city or town"
                       className="w-full px-3.5 py-2 rounded-xl bg-gray-950 border border-gray-800 text-white text-xs focus:outline-none focus:border-brand-500"
                     />
                   </div>
@@ -378,15 +471,17 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setIsEditing(false)}
-                    className="px-4 py-2 rounded-xl bg-gray-800 text-gray-300 text-xs font-semibold hover:bg-gray-700"
+                    disabled={savingProfile}
+                    className="px-4 py-2 rounded-xl bg-gray-800 text-gray-300 text-xs font-semibold hover:bg-gray-700 disabled:opacity-50"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold shadow-md shadow-brand-600/30"
+                    disabled={savingProfile}
+                    className="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-brand-600/30"
                   >
-                    Save Changes
+                    {savingProfile ? 'Saving...' : 'Save Changes'}
                   </button>
                 </div>
               </form>
@@ -478,7 +573,7 @@ export default function ProfilePage() {
                       <ChevronRight className="w-3.5 h-3.5 text-gray-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
                     </div>
                     <p className="text-[11px] text-gray-400 mt-0.5">
-                      List assets with up to 5 device photos or links for instant AI matching.
+                      List assets with up to 19 device photos or links for instant AI matching.
                     </p>
                   </div>
                 </Link>
@@ -595,6 +690,36 @@ export default function ProfilePage() {
             {/* SECTION 3.5: CHANGE PASSWORD */}
             <ChangePasswordCard />
 
+            {/* SECTION 4: ACCOUNT DELETION (DANGER ZONE) */}
+            {currentUser && (
+              <div className="glass-panel p-6 rounded-3xl border border-red-900/40 bg-red-950/10 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2.5 rounded-xl bg-red-950/80 border border-red-500/30 text-red-400 shrink-0">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold text-red-300 uppercase tracking-wider">Delete Account</h3>
+                      <p className="text-[11px] text-gray-400 mt-1 leading-relaxed">
+                        Permanently delete your account, anonymize your personal data, and archive all your active listings. This action cannot be undone.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteModalOpen(true);
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-red-950/80 border border-red-500/40 hover:bg-red-900/70 text-red-200 text-xs font-bold flex items-center gap-2 shrink-0 transition-all"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                    <span>Delete My Account</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Master Admin Console link if superuser */}
             {currentUser?.is_superuser && (
               <div className="p-4 rounded-2xl bg-red-950/30 border border-red-500/30 flex items-center justify-between">
@@ -624,6 +749,53 @@ export default function ProfilePage() {
 
       <Footer />
       <AIAssistantModal isOpen={aiModalOpen} onClose={() => setAiModalOpen(false)} />
+
+      {/* Delete Account Confirmation Modal */}
+      {deleteModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl bg-[#111827] border border-red-500/40 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-red-400">
+                <AlertTriangle className="w-5 h-5" />
+                <h3 className="text-base font-bold text-white">Delete Account Forever</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deletingAccount && setDeleteModalOpen(false)}
+                className="text-gray-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-gray-300 leading-relaxed">
+              Are you sure you want to permanently delete your account? All your personal details will be erased, your active listings will be archived, and you will be signed out immediately. This action is irreversible.
+            </p>
+            {deleteError && (
+              <div className="p-3 rounded-xl bg-red-950/70 border border-red-500/40 text-red-300 text-xs">
+                {deleteError}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-semibold disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={handleDeleteAccount}
+                className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-bold"
+              >
+                {deletingAccount ? 'Deleting...' : 'Delete Account Forever'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

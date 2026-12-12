@@ -1336,7 +1336,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         });
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
-                          setState(() {});
+                          setState(() {
+                            _user = ApiService.currentUser;
+                            _activeMode = _user?['active_mode'] ?? _activeMode;
+                          });
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(backgroundColor: Color(0xFF065F46), content: Text('Profile updated successfully!')),
                           );

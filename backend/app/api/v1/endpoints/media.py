@@ -39,10 +39,10 @@ async def upload_images(
             detail="No files provided for upload."
         )
 
-    if len(files) > 5:
+    if len(files) > 19:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="You can upload at most 5 pictures at once."
+            detail="You can upload at most 19 pictures at once."
         )
 
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)

@@ -101,7 +101,8 @@ export default function NewListingPage() {
   const [condition, setCondition] = useState('Foreign Used');
   const [vehicleServiceType, setVehicleServiceType] = useState('chauffeur_driven');
 
-  // Media State: Supports up to 5 photos via device upload or direct link
+  // Media State: Supports up to 19 photos via device upload or direct link
+  const MAX_LISTING_IMAGES = 19;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [mediaTab, setMediaTab] = useState<'device' | 'link'>('device');
   const [imageUrl, setImageUrl] = useState('');
@@ -158,16 +159,16 @@ export default function NewListingPage() {
     }
   };
 
-  // Upload pictures from device (up to 5 total)
+  // Upload pictures from device (up to 19 total)
   const handleDeviceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     setMediaError(null);
-    const remainingSlots = 5 - imagesList.length;
+    const remainingSlots = MAX_LISTING_IMAGES - imagesList.length;
 
     if (remainingSlots <= 0) {
-      setMediaError('Maximum 5 pictures allowed per listing. Remove an existing photo to upload another.');
+      setMediaError(`Maximum ${MAX_LISTING_IMAGES} pictures allowed per listing. Remove an existing photo to upload another.`);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -209,8 +210,8 @@ export default function NewListingPage() {
   // Add picture via direct link
   const handleAddLink = () => {
     setMediaError(null);
-    if (imagesList.length >= 5) {
-      setMediaError('Maximum 5 pictures allowed per listing. Remove an existing picture first.');
+    if (imagesList.length >= MAX_LISTING_IMAGES) {
+      setMediaError(`Maximum ${MAX_LISTING_IMAGES} pictures allowed per listing. Remove an existing picture first.`);
       return;
     }
 
@@ -1031,7 +1032,7 @@ export default function NewListingPage() {
                 </div>
               )}
 
-              {/* Photos & Media: Up to 5 Pictures (Device Upload or Picture Links) */}
+              {/* Photos & Media: Up to 19 Pictures (Device Upload or Picture Links) */}
               <div className="space-y-4 pt-6 border-t border-gray-800">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
@@ -1042,27 +1043,27 @@ export default function NewListingPage() {
                       </h3>
                     </div>
                     <p className="text-[11px] text-gray-400 mt-0.5">
-                      Upload from your device or paste direct links. You can add up to 5 high-resolution pictures.
+                      Upload from your device or paste direct links. You can add up to {MAX_LISTING_IMAGES} high-resolution pictures.
                     </p>
                   </div>
                   
                   {/* Photo Counter Pill */}
                   <div className={`px-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 self-start sm:self-auto border ${
-                    imagesList.length >= 5
+                    imagesList.length >= MAX_LISTING_IMAGES
                       ? 'bg-amber-950/80 border-amber-500/40 text-amber-300'
                       : imagesList.length > 0
                       ? 'bg-brand-950/80 border-brand-500/40 text-brand-300'
                       : 'bg-gray-900 border-gray-800 text-gray-400'
                   }`}>
-                    {imagesList.length >= 5 ? (
+                    {imagesList.length >= MAX_LISTING_IMAGES ? (
                       <>
                         <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
-                        <span>5 / 5 Photos (Max Reached)</span>
+                        <span>{MAX_LISTING_IMAGES} / {MAX_LISTING_IMAGES} Photos (Max Reached)</span>
                       </>
                     ) : (
                       <>
                         <Camera className="w-3.5 h-3.5" />
-                        <span>{imagesList.length} of 5 Photos Added</span>
+                        <span>{imagesList.length} of {MAX_LISTING_IMAGES} Photos Added</span>
                       </>
                     )}
                   </div>
@@ -1118,18 +1119,18 @@ export default function NewListingPage() {
                       accept="image/*"
                       multiple
                       onChange={handleDeviceUpload}
-                      disabled={imagesList.length >= 5 || uploadingImages}
+                      disabled={imagesList.length >= MAX_LISTING_IMAGES || uploadingImages}
                       className="hidden"
                     />
 
                     <div
                       onClick={() => {
-                        if (imagesList.length < 5 && !uploadingImages && fileInputRef.current) {
+                        if (imagesList.length < MAX_LISTING_IMAGES && !uploadingImages && fileInputRef.current) {
                           fileInputRef.current.click();
                         }
                       }}
                       className={`border-2 border-dashed rounded-2xl p-6 text-center transition-all ${
-                        imagesList.length >= 5
+                        imagesList.length >= MAX_LISTING_IMAGES
                           ? 'border-gray-800 bg-gray-950/40 opacity-60 cursor-not-allowed'
                           : uploadingImages
                           ? 'border-brand-500/50 bg-brand-950/20 cursor-wait'
@@ -1142,10 +1143,10 @@ export default function NewListingPage() {
                           <p className="text-xs font-bold text-white">Uploading & Optimizing Pictures...</p>
                           <p className="text-[11px] text-gray-400 mt-1">Saving high-resolution images to platform storage</p>
                         </div>
-                      ) : imagesList.length >= 5 ? (
+                      ) : imagesList.length >= MAX_LISTING_IMAGES ? (
                         <div className="flex flex-col items-center justify-center py-2">
                           <CheckCircle2 className="w-8 h-8 text-amber-400 mb-2" />
-                          <p className="text-xs font-bold text-white">Maximum 5 Pictures Reached</p>
+                          <p className="text-xs font-bold text-white">Maximum {MAX_LISTING_IMAGES} Pictures Reached</p>
                           <p className="text-[11px] text-gray-400 mt-1">To replace an image, delete one from your gallery below.</p>
                         </div>
                       ) : (
@@ -1157,7 +1158,7 @@ export default function NewListingPage() {
                             Click to Browse or Drag & Drop Pictures from Your Device
                           </p>
                           <p className="text-[11px] text-gray-400 mt-1">
-                            PNG, JPG, JPEG, WebP, AVIF up to 10MB each • Up to 5 photos total ({5 - imagesList.length} slots left)
+                            PNG, JPG, JPEG, WebP, AVIF up to 10MB each • Up to {MAX_LISTING_IMAGES} photos total ({MAX_LISTING_IMAGES - imagesList.length} slots left)
                           </p>
                           <button
                             type="button"
@@ -1182,7 +1183,7 @@ export default function NewListingPage() {
                           type="url"
                           value={imageUrl}
                           onChange={(e) => setImageUrl(e.target.value)}
-                          disabled={imagesList.length >= 5}
+                          disabled={imagesList.length >= MAX_LISTING_IMAGES}
                           placeholder="Paste image URL (e.g. https://images.unsplash.com/... or cloud image link)"
                           className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f19] border border-gray-800 text-white text-xs focus:outline-none focus:border-brand-500 disabled:opacity-50"
                         />
@@ -1191,14 +1192,14 @@ export default function NewListingPage() {
                         type="text"
                         value={imageCaption}
                         onChange={(e) => setImageCaption(e.target.value)}
-                        disabled={imagesList.length >= 5}
+                        disabled={imagesList.length >= MAX_LISTING_IMAGES}
                         placeholder="Caption (e.g. Front View)"
                         className="sm:w-48 px-3 py-2.5 rounded-xl bg-[#0b0f19] border border-gray-800 text-white text-xs focus:outline-none focus:border-brand-500 disabled:opacity-50"
                       />
                       <button
                         type="button"
                         onClick={handleAddLink}
-                        disabled={imagesList.length >= 5 || !imageUrl.trim()}
+                        disabled={imagesList.length >= MAX_LISTING_IMAGES || !imageUrl.trim()}
                         className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md shadow-brand-600/25 shrink-0"
                       >
                         <Plus className="w-4 h-4" />
@@ -1226,11 +1227,11 @@ export default function NewListingPage() {
                   </div>
                 )}
 
-                {/* 5-PHOTO GALLERY SHOWCASE GRID */}
+                {/* PHOTO GALLERY SHOWCASE GRID */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-bold text-gray-300">
-                      Listing Photo Gallery ({imagesList.length} of 5 slots filled)
+                      Listing Photo Gallery ({imagesList.length} of {MAX_LISTING_IMAGES} slots filled)
                     </span>
                     {imagesList.length > 0 && (
                       <span className="text-[11px] text-gray-400">
@@ -1293,8 +1294,8 @@ export default function NewListingPage() {
                       </div>
                     ))}
 
-                    {/* Render Empty Slots up to 5 */}
-                    {Array.from({ length: Math.max(0, 5 - imagesList.length) }).map((_, emptyIdx) => {
+                    {/* Render Empty Slots (up to 5 visible placeholders at a time, max 19 total) */}
+                    {Array.from({ length: Math.min(5, Math.max(0, MAX_LISTING_IMAGES - imagesList.length)) }).map((_, emptyIdx) => {
                       const slotNum = imagesList.length + emptyIdx + 1;
                       return (
                         <div
