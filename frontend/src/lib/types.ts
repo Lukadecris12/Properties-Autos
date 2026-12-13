@@ -1,5 +1,6 @@
 export type TransactionType = 'SALE' | 'RENT' | 'LEASE';
 export type AssetCategory = 'LAND' | 'RESIDENTIAL' | 'COMMERCIAL' | 'VEHICLE';
+export type CategoryFilter = AssetCategory | 'ALL';
 export type RentalPeriod = 'per_night' | 'per_day' | 'per_week' | 'per_month' | 'per_year';
 export type ListingStatus = 'DRAFT' | 'PUBLISHED' | 'PAUSED' | 'SOLD' | 'RENTED' | 'LEASED' | 'UNAVAILABLE';
 export type RequirementStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'FULFILLED' | 'EXPIRED';

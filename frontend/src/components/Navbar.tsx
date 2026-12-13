@@ -31,20 +31,20 @@ import {
   Flame
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { AssetCategory } from '@/lib/types';
+import { AssetCategory, CategoryFilter } from '@/lib/types';
 
 interface NavbarProps {
   onOpenAI?: () => void;
   activeTransaction?: 'SALE' | 'RENT';
   onSelectTransaction?: (tx: 'SALE' | 'RENT') => void;
-  activeCategory?: AssetCategory;
-  onSelectCategory?: (cat: AssetCategory) => void;
+  activeCategory?: CategoryFilter;
+  onSelectCategory?: (cat: CategoryFilter) => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ 
   activeTransaction = 'SALE', 
   onSelectTransaction,
-  activeCategory = 'RESIDENTIAL',
+  activeCategory = 'ALL',
   onSelectCategory
 }) => {
   const router = useRouter();

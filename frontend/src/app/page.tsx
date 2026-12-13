@@ -28,13 +28,13 @@ import { AIAssistantModal } from '@/components/AIAssistantModal';
 import { BookingModal } from '@/components/BookingModal';
 import { Footer } from '@/components/Footer';
 
-import { Listing, TransactionType, AssetCategory } from '@/lib/types';
+import { Listing, TransactionType, CategoryFilter } from '@/lib/types';
 import { api } from '@/lib/api';
 
 function HomePageContent() {
   const searchParams = useSearchParams();
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionType>('SALE');
-  const [selectedCategory, setSelectedCategory] = useState<AssetCategory>('RESIDENTIAL');
+  const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('ALL');
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -43,14 +43,14 @@ function HomePageContent() {
   // Fetch listings from backend
   const fetchMarketplaceListings = async (
     tx: TransactionType,
-    cat?: AssetCategory,
+    cat?: CategoryFilter,
     extra?: { subtype?: string; keyword?: string }
   ) => {
     setLoading(true);
     try {
       const res = await api.getListings({
         transaction_type: tx,
-        asset_category: cat,
+        asset_category: cat && cat !== 'ALL' ? cat : undefined,
         subtype: extra?.subtype,
         keyword: extra?.keyword,
         page_size: 50,
@@ -71,10 +71,10 @@ function HomePageContent() {
 
     const validTx: TransactionType =
       txParam === 'SALE' || txParam === 'RENT' || txParam === 'LEASE' ? txParam : 'SALE';
-    const validCat: AssetCategory =
+    const validCat: CategoryFilter =
       catParam === 'RESIDENTIAL' || catParam === 'COMMERCIAL' || catParam === 'LAND' || catParam === 'VEHICLE'
         ? catParam
-        : 'RESIDENTIAL';
+        : 'ALL';
 
     const extra: { subtype?: string; keyword?: string } = {};
     if (typeParam === 'short_let') extra.subtype = 'Short-let Apartment';
@@ -96,7 +96,7 @@ function HomePageContent() {
     fetchMarketplaceListings(tx, selectedCategory);
   };
 
-  const handleCategoryChange = (cat: AssetCategory) => {
+  const handleCategoryChange = (cat: CategoryFilter) => {
     setSelectedCategory(cat);
     fetchMarketplaceListings(selectedTransaction, cat);
   };
@@ -120,7 +120,7 @@ function HomePageContent() {
     try {
       const res = await api.getListings({
         transaction_type: selectedTransaction,
-        asset_category: selectedCategory,
+        asset_category: selectedCategory === 'ALL' ? undefined : selectedCategory,
         state: params.state,
         min_price: params.min_price,
         max_price: params.max_price,
@@ -175,7 +175,9 @@ function HomePageContent() {
                 <span className="text-gray-400">{selectedTransaction} Listings</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-bold text-white">
-                Featured {selectedCategory.replace('_', ' ').toLowerCase()} for {selectedTransaction.toLowerCase()}
+                {selectedCategory === 'ALL'
+                  ? `Featured properties & autos for ${selectedTransaction.toLowerCase()}`
+                  : `Featured ${selectedCategory.replace('_', ' ').toLowerCase()} for ${selectedTransaction.toLowerCase()}`}
               </h2>
             </div>
 

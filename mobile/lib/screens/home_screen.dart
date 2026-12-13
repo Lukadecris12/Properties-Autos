@@ -26,7 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // State for Explore Tab
   final ApiService _apiService = ApiService();
   String _selectedTransaction = 'SALE'; // SALE (BUY) or RENT
-  String _selectedCategory = 'RESIDENTIAL'; // RESIDENTIAL, COMMERCIAL, LAND, VEHICLE
+  String _selectedCategory = 'ALL'; // ALL, RESIDENTIAL, COMMERCIAL, LAND, VEHICLE
   String _selectedSubtype = '';
   String _selectedCarCondition = '';
   String _selectedCarBrand = '';
@@ -103,7 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _listingsFuture = _apiService.fetchListings(
         transactionType: _selectedTransaction,
-        assetCategory: _selectedCategory,
+        assetCategory: _selectedCategory == 'ALL' ? null : _selectedCategory,
         subtype: _selectedSubtype.isNotEmpty ? _selectedSubtype : null,
         condition: _selectedCarCondition.isNotEmpty ? _selectedCarCondition : null,
         brand: _selectedCarBrand.isNotEmpty ? _selectedCarBrand : null,
@@ -497,6 +497,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Row(
                       children: [
+                        _buildCategoryChip('ALL', 'All Properties & Autos', Icons.apps),
+                        const SizedBox(width: 8),
                         _buildCategoryChip('RESIDENTIAL', 'Houses & Apartments', Icons.home),
                         const SizedBox(width: 8),
                         _buildCategoryChip('COMMERCIAL', 'Commercial Property', Icons.business),
@@ -710,6 +712,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildSubcategoryProvisionBar() {
+    if (_selectedCategory == 'ALL') {
+      return const SizedBox.shrink();
+    }
     if (_selectedCategory == 'VEHICLE') {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

@@ -16,7 +16,7 @@ import {
   BedDouble,
   CheckCircle2
 } from 'lucide-react';
-import { TransactionType, AssetCategory } from '@/lib/types';
+import { TransactionType, CategoryFilter } from '@/lib/types';
 
 export interface SearchFilterParams {
   keyword?: string;
@@ -34,8 +34,8 @@ export interface SearchFilterParams {
 interface SearchHeroProps {
   selectedTransaction: TransactionType;
   onSelectTransaction: (tx: TransactionType) => void;
-  selectedCategory: AssetCategory;
-  onSelectCategory: (cat: AssetCategory) => void;
+  selectedCategory: CategoryFilter;
+  onSelectCategory: (cat: CategoryFilter) => void;
   onSearch: (params: SearchFilterParams) => void;
   onNLPSearch: (query: string) => void;
 }
@@ -189,10 +189,11 @@ export const SearchHero: React.FC<SearchHeroProps> = ({
   };
 
   const categories = [
-    { id: 'RESIDENTIAL' as AssetCategory, label: 'Houses & Apartments', icon: Home },
-    { id: 'COMMERCIAL' as AssetCategory, label: 'Commercial Property', icon: Building2 },
-    { id: 'LAND' as AssetCategory, label: 'Land', icon: LandPlot },
-    { id: 'VEHICLE' as AssetCategory, label: 'Cars & Vehicles', icon: Car },
+    { id: 'ALL' as CategoryFilter, label: 'All Properties & Autos', icon: Sparkles },
+    { id: 'RESIDENTIAL' as CategoryFilter, label: 'Houses & Apartments', icon: Home },
+    { id: 'COMMERCIAL' as CategoryFilter, label: 'Commercial Property', icon: Building2 },
+    { id: 'LAND' as CategoryFilter, label: 'Land', icon: LandPlot },
+    { id: 'VEHICLE' as CategoryFilter, label: 'Cars & Vehicles', icon: Car },
   ];
 
   const activeSubtypes =
